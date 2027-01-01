@@ -337,10 +337,9 @@ if user_input:
                 )
                 generated_image, error = generate_image_sensetime(
                     image_prompt,
-                    image_style,
+                    image_style
                     image_size,
                     sense_time_api_key,
                     sense_time_api_secret
                 )
 
-    if generated_image: st.image(generated_image, caption=f"Generated image of {st.session_state.girlfriend_name}"); st.session_state.messages.append({"role": "assistant", "content": f"[Generated image of {st.session_state.girlfriend_name}]", "image": generated_image})
