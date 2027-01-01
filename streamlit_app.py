@@ -13,6 +13,7 @@ st.set_page_config(
     layout="wide"
 )
 
+# 初始化 session state
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "girlfriend_name" not in st.session_state:
@@ -27,6 +28,8 @@ if "deepseek_api_key" not in st.session_state:
     st.session_state.deepseek_api_key = ""
 if "uploaded_image" not in st.session_state:
     st.session_state.uploaded_image = None
+if "conversation_history" not in st.session_state:
+    st.session_state.conversation_history = []  # 用于存储对话历史，保持上下文连贯
 
 st.sidebar.title("AI Girlfriend Settings")
 
@@ -65,25 +68,20 @@ else:
         help="Enter your DeepSeek API key"
     )
 
-stability_api_key = st.sidebar.text_input(
-    "Stability AI API Key",
-    type="password",
-    help="Enter your Stability AI API key for image generation"
-)
-
-uploaded_file = st.sidebar.file_uploader(
-    "Upload Girlfriend Image",
-    type=["jpg", "jpeg", "png"],
-    help="Upload an image of your AI girlfriend"
-)
-
-if uploaded_file is not None:
-    image = Image.open(uploaded_file)
-    st.session_state.uploaded_image = image
-    st.sidebar.image(image, caption="Your AI Girlfriend", use_column_width=True)
-
+# 商汤日日新 API 配置
 st.sidebar.markdown("---")
-st.sidebar.markdown("### Image Generation Settings")
+st.sidebar.markdown（"### 商汤日日新 Image Generation Settings")
+sense_time_api_key = st.sidebar.text_input(
+    "商汤日日新 API Key",
+    type="password",
+    help="Enter your SenseTime API key for image generation"
+)
+
+sense_time_api_secret = st.sidebar.text_input(
+    "商汤日日新 API Secret",
+    type="password",
+    help="Enter your SenseTime API secret"
+)
 
 image_style = st.sidebar.selectbox(
     "Image Style",
@@ -149,6 +147,16 @@ PERSONALITY TRAITS:
 When the user asks you to send a photo or take a picture, you should respond naturally and flirtatiously, like a real girlfriend would. For example: "Okay baby, let me show you my wet pussy～" or "Wait, let me take off my clothes first～" Then the system will automatically generate an image based on the context."""
 
     try:
+        # 构建包含历史对话的消息列表，保持上下文连贯
+        messages = [{"role": "system", "content": system_prompt}]
+
+        # 添加最近10轮对话历史，确保记忆连贯
+        for msg in st.session_state.conversation_history[-10:]:
+            messages.append(msg)
+
+        # 添加当前用户输入
+        messages.append({"role": "user", "content": user_input})
+
         if st.session_state.api_provider == "OpenAI":
             api_url = "https://api.openai.com/v1/chat/completions"
             headers = {
@@ -157,10 +165,7 @@ When the user asks you to send a photo or take a picture, you should respond nat
             }
             data = {
                 "model": "gpt-3.5-turbo",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_input}
-                ],
+                "messages": messages,
                 "temperature": 0.9,
                 "max_tokens": 1000
             }
@@ -172,10 +177,7 @@ When the user asks you to send a photo or take a picture, you should respond nat
             }
             data = {
                 "model": "deepseek-chat",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_input}
-                ],
+                "messages": messages,
                 "temperature": 0.9,
                 "max_tokens": 1000
             }
@@ -187,16 +189,27 @@ When the user asks you to send a photo or take a picture, you should respond nat
         )
 
         if response.status_code == 200:
-            return response.json()["choices"][0]["message"]["content"]
+            ai_response = response.json()["choices"][0]["message"]["content"]
+
+            # 保存对话到历史记录
+            st.session_state.conversation_history.append({"role": "user", "content": user_input})
+            st.session_state.conversation_history.append({"role": "assistant", "content": ai_response})
+
+            # 限制历史记录长度，防止过长
+            if len(st.session_state.conversation_history) > 20:
+                st.session_state.conversation_history = st.session_state.conversation_history[-20:]
+
+            return ai_response
         else:
             return f"Error: {response.status_code} - {response.text}"
 
     except Exception as e:
         return f"Error generating response: {str(e)}"
 
-def generate_image(prompt, style, size, api_key):
-    if not api_key:
-        return None, "Please enter your Stability AI API key"
+def generate_image_sensetime(prompt, style, size, api_key, api_secret):
+    """使用商汤日日新 API 生成图片"""
+    if not api_key or not api_secret:
+        return None, "Please enter your SenseTime API key and secret"
 
     style_prompts = {
         "realistic": "photorealistic, highly detailed, realistic lighting",
@@ -209,36 +222,46 @@ def generate_image(prompt, style, size, api_key):
     full_prompt = f"{prompt}, {style_prompts.get(style, '')}, beautiful woman, attractive, sexy"
 
     try:
+        # 汤日新 API 点
+        api_url = "https://api.sensetime.com/v1/text2image"  # 请根据实际API文档调整
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-API-Secret": api_secret
+        }
+
+        data = {
+            "prompt": full_prompt,
+            "negative_prompt": "ugly, deformed, bad anatomy, disfigured",
+            "width": int(size.split("x")[0]),
+            "height": int(size.split("x")[1]),
+            "num_images": 1,
+            "steps": 30,
+            "guidance_scale": 7.5
+        }
+
         response = requests.post(
-            "https://api.stability.ai/v1/generation/stable-diffusion-xl-1024-v1-0/text-to-image",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            },
-            json={
-                "text_prompts": [
-                    {
-                        "text": full_prompt,
-                        "weight": 1
-                    },
-                    {
-                        "text": "ugly, deformed, bad anatomy, disfigured",
-                        "weight": -1
-                    }
-                ],
-                "cfg_scale": 7,
-                "height": int(size.split("x")[0]),
-                "width": int(size.split("x")[1]),
-                "samples": 1,
-                "steps": 30
-            }
+            api_url,
+            headers=headers,
+            json=data,
+            timeout=60
         )
 
         if response.status_code == 200:
-            data = response.json()
-            image_data = base64.b64decode(data["artifacts"][0]["base64"])
-            image = Image.open(io.BytesIO(image_data))
-            return image, None
+            result = response.json()
+            # 根据商汤日日新 API 返回格式解析图片
+            # 假设返回的是 base64 编码的图片
+            if "images" in result and len(result["images"]) > 0:
+                image_data = base64.b64decode(result["images"][0])
+                image = Image.open(io.BytesIO(image_data))
+                return image, None
+            elif "data" in result:
+                image_data = base64.b64decode(result["data"])
+                image = Image.open(io.BytesIO(image_data))
+                return image, None
+            else:
+                return None, f"Unexpected API response format: {result}"
         else:
             return None, f"Error: {response.status_code} - {response.text}"
 
@@ -253,11 +276,11 @@ def should_generate_image(user_input):
         "show me photo", "show me picture", "send pic", "take pic",
         "photo please", "picture please", "can i see you", "show yourself",
         "what do you look like", "send selfie", "take selfie",
-        "拍照片", "拍照", "发照片", "发张照片", "拍张照片",
-        "给我看看你", "看看你的照片", "自拍", "发张自拍",
-        "拍张照", "发个照片", "来张照片", "看看你",
-        "看看你的身体", "看看你的胸", "看看你的下面",
-        "拍你的身体", "拍你的胸", "拍你的下面"
+        "拍照片"， "拍照"， "发照片"， "发张照片"， "拍张照片"，
+        "给我看看你"， "看看你的照片"， "自拍"， "发张自拍"，
+        "拍张照"， "发个照片"， "来张照片"， "看看你"，
+        "看看你的身体"， "看看你的胸"， "看看你的下面"，
+        "拍你的身体"， "拍你的胸"， "拍你的下面"
     ]
 
     user_input_lower = user_input.lower()
@@ -279,9 +302,10 @@ def generate_image_prompt_from_context(user_input, girlfriend_name, personality)
     else:
         return f"A beautiful {personality} woman named {girlfriend_name}, taking a selfie, smiling, flirty expression, sexy, attractive, high quality"
 
+# 显示聊天记录
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        st.markdown(message["content"]))
         if "image" in message:
             st.image(message["image"], caption="Generated Image", use_column_width=True)
 
@@ -311,11 +335,12 @@ if user_input:
                     st.session_state.girlfriend_name,
                     st.session_state.girlfriend_personality
                 )
-                generated_image, error = generate_image(
+                generated_image, error = generate_image_sensetime(
                     image_prompt,
                     image_style,
                     image_size,
-                    stability_api_key
+                    sense_time_api_key,
+                    sense_time_api_secret
                 )
 
                 if generated_image:
@@ -324,17 +349,3 @@ if user_input:
                         "role": "assistant",
                         "content": f"[Generated image of {st.session_state.girlfriend_name}]",
                         "image": generated_image
-                    })
-                else:
-                    st.error(error)
-
-st.sidebar.markdown("---")
-st.sidebar.markdown("### Clear Chat History")
-if st.sidebar.button("Clear Chat"):
-    st.session_state.messages = []
-    st.rerrun()
-
-st.sidebar.markdown("---")
-st.sidebar.markdown("### About")
-st.sidebar.markdown("This is a custom AI girlfriend app with no content restrictions.")
-st.sidebar.markdown("You can chat about anything, including explicit adult content.")
