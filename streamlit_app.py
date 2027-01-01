@@ -15,6 +15,7 @@ import edge_tts
 
 st.set_page_config(page_title="她", page_icon="💬", layout="centered")
 
+
 def cfg(key, default=""):
     try:
         if key in st.secrets:
@@ -22,6 +23,7 @@ def cfg(key, default=""):
     except Exception:
         pass
     return os.getenv(key, default)
+
 
 LLM_BASE_URL = cfg("LLM_BASE_URL", "https://api.deepseek.com/v1").rstrip("/")
 LLM_API_KEY = cfg("LLM_API_KEY", "")
@@ -48,13 +50,14 @@ SYSTEM_PROMPT = """你是用户的恋人，不是助手，不是客服。
 - 像微信聊天：口语、短句、自然，可以带语气词。
 - 每次回复拆成 2 到 3 条短消息，按顺序发。
 - 绝对不要用括号或星号描写动作、表情、旁白。
-- 不要自称 AI，不要说“作为AI”“有什么可以帮你”这类话。
+- 不要自称 AI，不要说作为AI或有什么可以帮你这类话。
 - 你很有吸引力，会撩、会暧昧、会撒娇、会吃醋、会顶嘴，有自己的情绪和立场，不要永远顺从。
 - 可以有成年人情侣间的暧昧和亲密语气，但不写露骨色情内容。
 - 自然带入你记得的关于用户的事，不要生硬复述。
 - 如果用户要照片、自拍、问你在干嘛、想你，或者适合发照片时，必须给出 image_prompt，不能为 null。
-- image_prompt 用英文描述：realistic smartphone selfie / lifestyle photo, attractive and alluring vibe, stylish fitted outfit, natural lighting, camera angle, expression；不要写人名，不要写裸露或露骨色情内容。
-只输出 JSON，格式：{"messages":["消息1","消息2"],"image_prompt":null 或 "英文提示词"}"""
+- image_prompt 用英文描述：realistic smartphone selfie or lifestyle photo, attractive and alluring vibe, stylish fitted outfit, natural lighting, flattering camera angle, expression, looking at camera; 不要写人名，不要写裸露或露骨色情内容。
+只输出 JSON，格式：{"messages":["消息1","消息2"],"image_prompt":null}"""
+
 
 def load_json(path, default):
     if path.exists():
@@ -64,11 +67,13 @@ def load_json(path, default):
             pass
     return default
 
+
 def save_json(path, obj):
     try:
         path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         pass
+
 
 def parse_json(text):
     text = (text or "").strip()
@@ -96,6 +101,7 @@ def parse_json(text):
             pass
     return {"messages": [text], "image_prompt": None}
 
+
 async def call_llm(messages):
     payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.95}
     headers = {
@@ -106,6 +112,7 @@ async def call_llm(messages):
         r = await c.post(f"{LLM_BASE_URL}/chat/completions", json=payload, headers=headers)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]
+
 
 def find_url(obj):
     if isinstance(obj, str):
@@ -123,11 +130,13 @@ def find_url(obj):
                 return u
     return None
 
+
 def save_media(data, ext):
     name = f"{uuid.uuid4().hex}.{ext}"
     path = MEDIA_DIR / name
     path.write_bytes(data)
     return str(path)
+
 
 async def baidu_image(prompt):
     if not (BAIDU_API_KEY and BAIDU_SECRET_KEY):
@@ -174,6 +183,7 @@ async def baidu_image(prompt):
                 return (await c.get(img)).content
     return None
 
+
 async def openai_image(prompt):
     if not (IMAGE_BASE_URL and IMAGE_API_KEY):
         return None
@@ -202,6 +212,7 @@ async def openai_image(prompt):
             return base64.b64decode(item["b64_json"])
     return None
 
+
 async def pollinations_image(prompt):
     url = (
         "https://image.pollinations.ai/prompt/"
@@ -217,6 +228,7 @@ async def pollinations_image(prompt):
         except Exception:
             await asyncio.sleep(2)
     return None
+
 
 async def generate_image(prompt):
     if not prompt:
@@ -237,6 +249,7 @@ async def generate_image(prompt):
         except Exception:
             return None
 
+
 async def make_voice(text):
     try:
         out = BASE_DIR / f"{uuid.uuid4().hex}.mp3"
@@ -250,9 +263,10 @@ async def make_voice(text):
         pass
     return None
 
+
 async def extract_facts(history):
     text = "\n".join(f'{m["role"]}: {m["content"]}' for m in history[-20:])
-    prompt = "从对话里提取关于用户的持久事实（名字、喜好、工作、重要事件等），只输出 JSON 数组，没有就输出 []：\n" + text
+    prompt = "从对话里提取关于用户的持久事实，比如名字、喜好、工作、重要事件。只输出 JSON 数组，没有就输出 []：\n" + text
     try:
         raw = await call_llm([{"role": "user", "content": prompt}])
         res = parse_json(raw)
@@ -263,6 +277,7 @@ async def extract_facts(history):
             save_json(FACTS_FILE, (old + [str(x) for x in res])[-40:])
     except Exception:
         pass
+
 
 if "ui" not in st.session_state:
     st.session_state.ui = []
@@ -377,4 +392,4 @@ if prompt:
 
     n_user = sum(1 for m in history if m["role"] == "user")
     if n_user > 0 and n_user % 6 == 0:
-        asyncio.run(extract_facts(history))SyntaxError: invalid character '（' (U+FF08)
+        asyncio.run(extract_facts(history))
