@@ -343,9 +343,4 @@ if user_input:
                     sense_time_api_secret
                 )
 
-                if generated_image:
-                    st.image(generated_image, caption=f"Generated image of {st.session_state.girlfriend_name}", use_column_width=True)
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": f"[Generated image of {st.session_state.girlfriend_name}]",
-                        "image": generated_image
+                
