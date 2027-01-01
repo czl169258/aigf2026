@@ -70,7 +70,10 @@ else:
 
 # 商汤日日新 API 配置
 st.sidebar.markdown("---")
-st.sidebar.markdown（"### 商汤日日新 Image Generation Settings")
+File "/mount/src/aigf2026/streamlit_app.py", line 73
+  st.sidebar.markdown（"### 商汤日日新 Image Generation Settings")
+                     ^
+SyntaxError: invalid character '（' (U+FF08)
 sense_time_api_key = st.sidebar.text_input(
     "商汤日日新 API Key",
     type="password",
