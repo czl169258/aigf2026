@@ -16,9 +16,9 @@ st.set_page_config(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "girlfriend_name" not in st.session_state:
-    st.session_state.girlfriend_name = "小美"
+    st.session_state.girlfriend_name = "Xiao Mei"
 if "girlfriend_personality" not in st.session_state:
-    st.session_state.girlfriend_personality = "温柔体贴"
+    st.session_state.girlfriend_personality = "Gentle and Caring"
 if "api_key" not in st.session_state:
     st.session_state.api_key = ""
 if "uploaded_image" not in st.session_state:
@@ -33,7 +33,7 @@ st.session_state.girlfriend_name = st.sidebar.text_input(
 
 st.session_state.girlfriend_personality = st.sidebar.selectbox(
     "Girlfriend Personality",
-    ["温柔体贴"， "性感火辣"， "可爱撒娇"， "御姐女王"， "邻家女孩"， "狂野奔放"]，
+    ["Gentle and Caring", "Sexy and Hot", "Cute and Flirty", "Dominant Queen", "Girl Next Door", "Wild and Passionate"],
     index=0
 )
 
