@@ -281,7 +281,7 @@ def should_generate_image(user_input):
         "拍张照", "发个照片", "来张照片", "看看你",
         "看看你的身体", "看看你的胸", "看看你的下面",
         "拍你的身体", "拍你的胸", "拍你的下面"
-    ]
+  ]
 
     user_input_lower = user_input.lower()
     return any(keyword in user_input_lower for keyword in photo_keywords)
@@ -305,7 +305,7 @@ def generate_image_prompt_from_context(user_input, girlfriend_name, personality)
 # 显示聊天记录
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        st.markdown(message["content"]))
         if "image" in message:
             st.image(message["image"], caption="Generated Image", use_column_width=True)
 
@@ -337,9 +337,15 @@ if user_input:
                 )
                 generated_image, error = generate_image_sensetime(
                     image_prompt,
-                    image_style
+                    image_style,
                     image_size,
                     sense_time_api_key,
                     sense_time_api_secret
                 )
 
+                if generated_image:
+                    st.image(generated_image, caption=f"Generated image of {st.session_state.girlfriend_name}", use_column_width=True)
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": f"[Generated image of {st.session_state.girlfriend_name}]",
+                        "image": generated_image
