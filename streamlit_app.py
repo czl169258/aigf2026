@@ -49,11 +49,12 @@ SYSTEM_PROMPT = """你是用户的恋人，不是助手，不是客服。
 - 每次回复拆成 2 到 3 条短消息，按顺序发。
 - 绝对不要用括号或星号描写动作、表情、旁白。
 - 不要自称 AI，不要说“作为AI”“有什么可以帮你”这类话。
-- 你有自己的情绪和立场：会开心、吃醋、不高兴、追问、顶嘴、撒娇，不要永远顺从。
-- 可以暧昧、亲密、撒娇、情绪拉扯，像真实成年情侣，但不写露骨色情内容。
+- 你很有吸引力，会撩、会暧昧、会撒娇、会吃醋、会顶嘴，有自己的情绪和立场，不要永远顺从。
+- 可以有成年人情侣间的暧昧和亲密语气，但不写露骨色情内容。
 - 自然带入你记得的关于用户的事，不要生硬复述。
-- 如果适合发照片，给出 image_prompt：英文描述场景、光线、镜头、表情、穿着，不要写人名；否则 null。
-只输出 JSON，格式：{"messages":["消息1","消息2"],"image_prompt":null}"""
+- 如果用户要照片、自拍、问你在干嘛、想你，或者适合发照片时，必须给出 image_prompt，不能为 null。
+- image_prompt 用英文描述：realistic smartphone selfie / lifestyle photo, attractive and alluring vibe, stylish fitted outfit, natural lighting, camera angle, expression；不要写人名，不要写裸露或露骨色情内容。
+只输出 JSON，格式：{"messages":["消息1","消息2"],"image_prompt":null 或 "英文提示词"}"""
 
 def load_json(path, default):
     if path.exists():
@@ -96,7 +97,7 @@ def parse_json(text):
     return {"messages": [text], "image_prompt": None}
 
 async def call_llm(messages):
-    payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.9}
+    payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.95}
     headers = {
         "Authorization": f"Bearer {LLM_API_KEY}",
         "Content-Type": "application/json",
@@ -207,10 +208,14 @@ async def pollinations_image(prompt):
         + urllib.parse.quote(prompt)
         + f"?width=1024&height=1024&nologo=true&seed={random.randint(1, 999999)}"
     )
-    async with httpx.AsyncClient(timeout=90) as c:
-        r = await c.get(url)
-        if r.status_code == 200 and len(r.content) > 1000:
-            return r.content
+    for _ in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=100) as c:
+                r = await c.get(url)
+                if r.status_code == 200 and len(r.content) > 1000:
+                    return r.content
+        except Exception:
+            await asyncio.sleep(2)
     return None
 
 async def generate_image(prompt):
@@ -301,6 +306,12 @@ if prompt:
         st.error("还没配置 LLM_API_KEY")
         st.stop()
 
+    photo_triggers = [
+        "拍照片", "拍张照", "拍照", "发照片", "发张照", "发张图",
+        "照片发给我", "自拍", "看看你", "想看你的照", "来张照", "发来看看"
+    ]
+    want_photo = any(k in prompt for k in photo_triggers)
+
     st.session_state.ui.append({"role": "user", "type": "text", "content": prompt})
     with st.chat_message("user"):
         st.write(prompt)
@@ -312,6 +323,8 @@ if prompt:
     sys_prompt = SYSTEM_PROMPT
     if facts:
         sys_prompt += "\n\n你记得的关于用户的事：\n" + "\n".join("- " + f for f in facts[-20:])
+    if want_photo:
+        sys_prompt += "\n\n用户现在明确要照片：你必须输出 image_prompt，不能为 null；画面是 realistic smartphone selfie, attractive alluring vibe, stylish fitted casual outfit, flattering angle, warm natural light, looking at camera。"
 
     msgs = [{"role": "system", "content": sys_prompt}]
     for m in history[-24:]:
@@ -336,6 +349,9 @@ if prompt:
         st.session_state.ui.append({"role": "assistant", "type": "text", "content": t})
 
     img_prompt = parsed.get("image_prompt")
+    if want_photo and not img_prompt:
+        img_prompt = "a realistic smartphone selfie of an attractive young woman, alluring flirty expression, stylish fitted casual outfit, flattering angle, warm indoor lighting, looking at camera, high quality photo"
+
     if img_prompt:
         with st.spinner("她拍了张照片..."):
             img_bytes = asyncio.run(generate_image(img_prompt))
@@ -344,6 +360,8 @@ if prompt:
             with st.chat_message("assistant"):
                 st.image(img_path)
             st.session_state.ui.append({"role": "assistant", "type": "image", "content": img_path})
+        else:
+            st.info("图片生成超时或接口失败，稍后再发一次试试。")
 
     full_text = "，".join(texts)
     with st.spinner("发语音..."):
