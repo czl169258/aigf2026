@@ -276,11 +276,11 @@ def should_generate_image(user_input):
         "show me photo", "show me picture", "send pic", "take pic",
         "photo please", "picture please", "can i see you", "show yourself",
         "what do you look like", "send selfie", "take selfie",
-        "拍照片"， "拍照"， "发照片"， "发张照片"， "拍张照片"，
-        "给我看看你"， "看看你的照片"， "自拍"， "发张自拍"，
-        "拍张照"， "发个照片"， "来张照片"， "看看你"，
-        "看看你的身体"， "看看你的胸"， "看看你的下面"，
-        "拍你的身体"， "拍你的胸"， "拍你的下面"
+        "拍照片", "拍照", "发照片", "发张照片", "拍张照片",
+        "给我看看你", "看看你的照片", "自拍", "发张自拍",
+        "拍张照", "发个照片", "来张照片", "看看你",
+        "看看你的身体", "看看你的胸", "看看你的下面",
+        "拍你的身体", "拍你的胸", "拍你的下面"
     ]
 
     user_input_lower = user_input.lower()
