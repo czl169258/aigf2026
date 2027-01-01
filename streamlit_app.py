@@ -5,6 +5,8 @@ import base64
 import asyncio
 import time
 import random
+import hashlib
+import tempfile
 import urllib.parse
 from pathlib import Path
 import httpx
@@ -32,15 +34,14 @@ IMAGE_MODEL = cfg("IMAGE_MODEL", "qwen-image")
 BAIDU_API_KEY = cfg("BAIDU_API_KEY", "")
 BAIDU_SECRET_KEY = cfg("BAIDU_SECRET_KEY", "")
 
-DATA_DIR = Path("data")
-DATA_DIR.mkdir(exist_ok=True)
-MEDIA_DIR = DATA_DIR / "media"
+BASE_DIR = Path(tempfile.gettempdir()) / "aigf2026"
+BASE_DIR.mkdir(parents=True, exist_ok=True)
+MEDIA_DIR = BASE_DIR / "media"
 MEDIA_DIR.mkdir(exist_ok=True)
 
-REF_FILE = DATA_DIR / "ref.jpg"
-HIST_FILE = DATA_DIR / "history.json"
-FACTS_FILE = DATA_DIR / "facts.json"
-UI_FILE = DATA_DIR / "ui.json"
+REF_FILE = BASE_DIR / "ref.jpg"
+HIST_FILE = BASE_DIR / "history.json"
+FACTS_FILE = BASE_DIR / "facts.json"
 
 SYSTEM_PROMPT = """你是用户的恋人，不是助手，不是客服。
 说话规则：
@@ -48,8 +49,9 @@ SYSTEM_PROMPT = """你是用户的恋人，不是助手，不是客服。
 - 每次回复拆成 2 到 3 条短消息，按顺序发。
 - 绝对不要用括号或星号描写动作、表情、旁白。
 - 不要自称 AI，不要说“作为AI”“有什么可以帮你”这类话。
-- 你有自己的情绪和立场：会开心、会吃醋、会不高兴、会追问、会顶嘴，不要永远顺从。
-- 自然地带入你记得的关于用户的事，不要生硬复述。
+- 你有自己的情绪和立场：会开心、吃醋、不高兴、追问、顶嘴、撒娇，不要永远顺从。
+- 可以暧昧、亲密、撒娇、情绪拉扯，像真实成年情侣，但不写露骨色情内容。
+- 自然带入你记得的关于用户的事，不要生硬复述。
 - 如果适合发照片，给出 image_prompt：英文描述场景、光线、镜头、表情、穿着，不要写人名；否则 null。
 只输出 JSON，格式：{"messages":["消息1","消息2"],"image_prompt":null}"""
 
@@ -62,25 +64,36 @@ def load_json(path, default):
     return default
 
 def save_json(path, obj):
-    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 def parse_json(text):
     text = (text or "").strip()
+    if not text:
+        return {"messages": ["嗯？"], "image_prompt": None}
     if text.startswith("```"):
         text = text.strip("`")
         if text.startswith("json"):
             text = text[4:]
     try:
-        return json.loads(text)
+        res = json.loads(text)
+        if isinstance(res, dict):
+            return res
+        return {"messages": [str(res)], "image_prompt": None}
     except Exception:
-        i = text.find("{")
-        j = text.rfind("}")
-        if i != -1 and j != -1:
-            try:
-                return json.loads(text[i:j + 1])
-            except Exception:
-                pass
-    return {"messages": [text or "嗯？"], "image_prompt": None}
+        pass
+    i = text.find("{")
+    j = text.rfind("}")
+    if i != -1 and j != -1 and j > i:
+        try:
+            res = json.loads(text[i:j + 1])
+            if isinstance(res, dict):
+                return res
+        except Exception:
+            pass
+    return {"messages": [text], "image_prompt": None}
 
 async def call_llm(messages):
     payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.9}
@@ -127,7 +140,9 @@ async def baidu_image(prompt):
                 "client_secret": BAIDU_SECRET_KEY,
             },
         )
-        token = tr.json()["access_token"]
+        token = tr.json().get("access_token")
+        if not token:
+            return None
         body = {"prompt": prompt, "image_num": 1, "width": 1024, "height": 1024}
         if REF_FILE.exists():
             body["refInfos"] = [{
@@ -145,6 +160,8 @@ async def baidu_image(prompt):
         if img:
             return (await c.get(img)).content
         task_id = data.get("task_id") or (data.get("data") or {}).get("task_id")
+        if not task_id:
+            return None
         for _ in range(25):
             await asyncio.sleep(2)
             q = await c.get(
@@ -169,22 +186,12 @@ async def openai_image(prompt):
                 "n": "1",
                 "size": "1024x1024",
             }
-            r = await c.post(
-                f"{IMAGE_BASE_URL}/images/edits",
-                headers=headers,
-                files=files,
-                data=data,
-            )
+            r = await c.post(f"{IMAGE_BASE_URL}/images/edits", headers=headers, files=files, data=data)
         else:
             r = await c.post(
                 f"{IMAGE_BASE_URL}/images/generations",
                 headers=headers,
-                json={
-                    "model": IMAGE_MODEL,
-                    "prompt": prompt,
-                    "n": 1,
-                    "size": "1024x1024",
-                },
+                json={"model": IMAGE_MODEL, "prompt": prompt, "n": 1, "size": "1024x1024"},
             )
         r.raise_for_status()
         item = r.json()["data"][0]
@@ -200,9 +207,9 @@ async def pollinations_image(prompt):
         + urllib.parse.quote(prompt)
         + f"?width=1024&height=1024&nologo=true&seed={random.randint(1, 999999)}"
     )
-    async with httpx.AsyncClient(timeout=120) as c:
+    async with httpx.AsyncClient(timeout=90) as c:
         r = await c.get(url)
-        if r.status_code == 200:
+        if r.status_code == 200 and len(r.content) > 1000:
             return r.content
     return None
 
@@ -227,7 +234,7 @@ async def generate_image(prompt):
 
 async def make_voice(text):
     try:
-        out = DATA_DIR / f"{uuid.uuid4().hex}.mp3"
+        out = BASE_DIR / f"{uuid.uuid4().hex}.mp3"
         comm = edge_tts.Communicate(text, "zh-CN-XiaoyiNeural")
         await comm.save(str(out))
         if out.exists() and out.stat().st_size > 500:
@@ -253,16 +260,24 @@ async def extract_facts(history):
         pass
 
 if "ui" not in st.session_state:
-    st.session_state.ui = load_json(UI_FILE, [])
+    st.session_state.ui = []
 
 st.title("她")
 
 with st.expander("上传/更换她的照片", expanded=not REF_FILE.exists()):
-    up = st.file_uploader("传一张照片定义她的样子", type=["jpg", "jpeg", "png"])
+    up = st.file_uploader("传一张照片定义她的样子", type=["jpg", "jpeg", "png"], key="photo_uploader")
     if up is not None:
-        REF_FILE.write_bytes(up.getvalue())
-        st.success("照片已保存，之后生图会以这张脸为参考。")
-        st.rerun()
+        raw_bytes = up.getvalue()
+        h = hashlib.md5(raw_bytes).hexdigest()
+        if st.session_state.get("photo_hash") != h:
+            try:
+                REF_FILE.write_bytes(raw_bytes)
+                st.session_state["photo_hash"] = h
+                st.success("照片已保存，直接发消息聊天即可。")
+            except Exception as e:
+                st.error(f"照片保存失败：{e}")
+        else:
+            st.caption("照片已就绪，可以直接发消息聊天。")
 
 for item in st.session_state.ui:
     role = item.get("role", "assistant")
@@ -315,7 +330,7 @@ if prompt:
         texts = ["嗯？"]
 
     for t in texts:
-        time.sleep(0.4 + random.random() * 0.4)
+        time.sleep(0.35 + random.random() * 0.35)
         with st.chat_message("assistant"):
             st.write(t)
         st.session_state.ui.append({"role": "assistant", "type": "text", "content": t})
@@ -341,7 +356,6 @@ if prompt:
 
     history.append({"role": "assistant", "content": "\n".join(texts)})
     save_json(HIST_FILE, history[-60:])
-    save_json(UI_FILE, st.session_state.ui[-80:])
 
     n_user = sum(1 for m in history if m["role"] == "user")
     if n_user > 0 and n_user % 6 == 0:
