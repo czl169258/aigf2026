@@ -305,7 +305,7 @@ def generate_image_prompt_from_context(user_input, girlfriend_name, personality)
 # 显示聊天记录
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"]))
+        st.markdown(message["content"])
         if "image" in message:
             st.image(message["image"], caption="Generated Image", use_column_width=True)
 
