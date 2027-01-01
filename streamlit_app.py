@@ -13,7 +13,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# 初始化 session state
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "girlfriend_name" not in st.session_state:
@@ -29,7 +28,6 @@ if "deepseek_api_key" not in st.session_state:
 if "uploaded_image" not in st.session_state:
     st.session_state.uploaded_image = None
 
-# 侧边栏设置
 st.sidebar.title("AI Girlfriend Settings")
 
 st.session_state.girlfriend_name = st.sidebar.text_input(
@@ -43,7 +41,6 @@ st.session_state.girlfriend_personality = st.sidebar.selectbox(
     index=0
 )
 
-# API 提供商选择
 st.sidebar.markdown("---")
 st.sidebar.markdown("### API Provider Settings")
 
@@ -53,7 +50,6 @@ st.session_state.api_provider = st.sidebar.selectbox(
     index=0
 )
 
-# 根据选择显示对应的 API Key 输入框
 if st.session_state.api_provider == "OpenAI":
     st.session_state.api_key = st.sidebar.text_input(
         "OpenAI API Key",
@@ -69,14 +65,12 @@ else:
         help="Enter your DeepSeek API key"
     )
 
-# Stability AI API Key
 stability_api_key = st.sidebar.text_input(
     "Stability AI API Key",
     type="password",
     help="Enter your Stability AI API key for image generation"
 )
 
-# 上传图片
 uploaded_file = st.sidebar.file_uploader(
     "Upload Girlfriend Image",
     type=["jpg", "jpeg", "png"],
@@ -88,13 +82,12 @@ if uploaded_file is not None:
     st.session_state.uploaded_image = image
     st.sidebar.image(image, caption="Your AI Girlfriend", use_column_width=True)
 
-# 图片生成设置
 st.sidebar.markdown("---")
 st.sidebar.markdown("### Image Generation Settings")
 
 image_style = st.sidebar.selectbox(
     "Image Style",
-    ["realistic", "anime", "photographic", "digital-art", "fantasy-art"],
+    ["realistic", "anime", "photographic", "digial-art", "fantasy-art"],
     index=0
 )
 
@@ -104,7 +97,6 @@ image_size = st.sidebar.selectbox(
     index=0
 )
 
-# 主界面
 st.title(f"❤️ {st.session_state.girlfriend_name} - Your AI Girlfriend")
 
 col1, col2 = st.columns([1, 2])
@@ -124,9 +116,7 @@ with col2:
     st.markdown(f"### API Provider: {st.session_state.api_provider}")
     st.markdown("Chat with your AI girlfriend about anything, including intimate topics.")
 
-# 文本生成函数
 def generate_text_response(user_input, personality, girlfriend_name):
-    # 检查 API Key
     if st.session_state.api_provider == "OpenAI":
         if not st.session_state.api_key:
             return "Please enter your OpenAI API key in the sidebar to chat with me."
@@ -142,7 +132,6 @@ Use emoticons and playful language. Be creative and immersive in your responses.
 Always respond in Chinese."""
 
     try:
-        # 根据 API 提供商选择.选择不同的 API 端点和请求格式
         if st.session_state.api_provider == "OpenAI":
             api_url = "https://api.openai.com/v1/chat/completions"
             headers = {
@@ -188,7 +177,6 @@ Always respond in Chinese."""
     except Exception as e:
         return f"Error generating response: {str(e)}"
 
-# 图片生成函数
 def generate_image(prompt, style, size, api_key):
     if not api_key:
         return None, "Please enter your Stability AI API key"
@@ -201,7 +189,7 @@ def generate_image(prompt, style, size, api_key):
         "fantasy-art": "fantasy art, magical, ethereal"
     }
 
-    full_prompt = f"{prompt}, {style_prompts.get(style, '')}, beautiful woman, attractive, sexy}"
+    full_prompt = f"{prompt}, {style_prompts.get(style, '')}, beautiful woman, attractive, sexy"
 
     try:
         response = requests.post(
@@ -240,14 +228,12 @@ def generate_image(prompt, style, size, api_key):
     except Exception as e:
         return None, f"Error generating image: {str(e)}"
 
-# 显示聊天历史
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if "image" in message:
             st.image(message["image"], caption="Generated Image", use_column_width=True)
 
-# 用户输入
 user_input = st.chat_input(f"Chat with {st.session_state.girlfriend_name}…")
 
 if user_input:
@@ -265,7 +251,6 @@ if user_input:
             st.markdown(response)
             st.session_state.messages.append({"role": "assistant", "content": response})
 
-    # 检查是否需要生成图片
     if "generate image" in user_input.lower() or "create image" in user_input.lower() or "make picture" in user_input.lower():
         with st.chat_message("assistant"):
             with st.spinner("Generating image…"):
@@ -287,7 +272,6 @@ if user_input:
                 else:
                     st.error(error)
 
-# 侧边栏底部
 st.sidebar.markdown("---")
 st.sidebar.markdown("### Clear Chat History")
 if st.sidebar.button("Clear Chat"):
