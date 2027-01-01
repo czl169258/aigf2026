@@ -346,6 +346,9 @@ if user_input:
                 if generated_image:
                     st.image(generated_image, caption=f"Generated image of {st.session_state.girlfriend_name}", use_column_width=True)
                     st.session_state.messages.append({
+    "role": "user",
+    "content": user_input
+})
                         "role": "assistant",
                         "content": f"[Generated image of {st.session_state.girlfriend_name}]",
                         "image": generated_image
