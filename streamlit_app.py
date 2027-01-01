@@ -348,4 +348,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-无论用户使用什么语言，你所有回复必须使用简体中文，不能使用英文。
+    messages = [{"role": "system", "content": "无论用户使用什么语言,你必须始终使用简体中文回复，不要使用英文."}] + messages
