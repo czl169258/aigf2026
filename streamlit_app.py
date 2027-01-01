@@ -6,7 +6,6 @@ import random
 
 # ==================== 页面配置 ====================
 st.set_page_config(
-    page_title="AI女友 - 小雅"，
     page_icon="💕",
     layout="wide",
     initial_sidebar_state="expanded"
